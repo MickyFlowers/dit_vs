@@ -1,0 +1,51 @@
+# Main configuration file for DiT Seg2Img training
+# Usage:
+#   python train_vae.py data.data_dir=data/lmdb          # Train VAE (stage 1)
+#   python train_dit.py data.data_dir=data/lmdb          # Train DiT (stage 2)
+#
+# Override examples:
+#   python train_vae.py data.data_dir=data/lmdb data.image_height=128 training.batch_size=16
+#   python train_dit.py data.data_dir=data/lmdb model.condition_type=concat training.epochs=1000
+#
+# Multi-GPU training:
+#   torchrun --nproc_per_node=4 train_vae.py data.data_dir=data/lmdb
+#   torchrun --nproc_per_node=4 train_dit.py data.data_dir=data/lmdb
+
+defaults:
+  - data: default
+  - model: dit_small
+  - training: default
+  - _self_
+
+# Experiment settings
+experiment:
+  name: "dit_seg2img"
+  seed: 42
+  output_dir: "outputs"
+
+# VAE settings (for stage 1 training and stage 2 loading)
+vae:
+  # VAE type: "lightweight" (custom) or "pretrained" (SD VAE)
+  type: "lightweight"
+  # Path to trained VAE checkpoint (for stage 2, required if type=lightweight)
+  checkpoint: null  # e.g., "outputs/vae/checkpoints/vae_model.pt"
+  # Architecture
+  latent_channels: 8
+  base_channels: 64
+  channel_mult: [1, 2]  # 4x compression
+  num_res_blocks: 2
+  use_attention: true
+  # Training params (stage 1 only)
+  latent_noise_std: 0.1  # Noise added during training for robustness
+  kl_weight: 1e-6
+
+# WandB logging
+wandb:
+  enabled: true
+  project: "dit-seg2img"
+  entity: "cyxovo"
+
+# Hardware
+hardware:
+  num_workers: 4
+  mixed_precision: false

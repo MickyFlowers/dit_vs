@@ -1,0 +1,32 @@
+# Data configuration
+# Override: python train_dit.py data.image_height=128
+
+# LMDB data directory (required)
+data_dir: ???  # Must be specified via command line
+
+# Image size
+image_height: 256
+image_width: 320
+
+# Dataset split
+train_ratio: 0.9
+val_ratio: 0.1
+
+# Mask augmentation (for robustness to mask edge variations)
+# Only applies small edge perturbation
+mask_augmentation:
+  enabled: true
+  edge_perturbation:
+    noise_std: 1.0   # Pixel displacement std
+    edge_width: 3    # Affected edge width in pixels
+
+# Image augmentation (light, for overfit scenario)
+image_augmentation:
+  enabled: true
+  color_jitter:
+    enabled: true
+    brightness: 0.05
+    contrast: 0.05
+    saturation: 0.02
+    hue: 0.01
+    prob: 0.3

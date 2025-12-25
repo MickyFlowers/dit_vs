@@ -1,0 +1,24 @@
+# Training configuration
+# Override: python train_dit.py training.epochs=1000 training.batch_size=16
+
+# Training hyperparameters
+epochs: 500
+batch_size: 8
+lr: 1e-4
+weight_decay: 0.01
+grad_clip: 1.0
+
+# Learning rate scheduler
+scheduler:
+  type: "onecycle"  # onecycle, cosine
+  warmup_ratio: 0.1
+  min_lr: 1e-6
+
+# Logging and checkpointing
+log_every: 50
+save_every: 50
+val_every: 20
+num_val_samples: 4
+
+# Resume from checkpoint (optional)
+resume: null

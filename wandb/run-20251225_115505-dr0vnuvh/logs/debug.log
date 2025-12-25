@@ -1,0 +1,15 @@
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_setup.py:_flush():81] Current SDK version is 0.22.3
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_setup.py:_flush():81] Configure stats pid to 448634
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_setup.py:_flush():81] Loading settings from /root/.config/wandb/settings
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_setup.py:_flush():81] Loading settings from /root/workspace/dit/wandb/settings
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_setup.py:_flush():81] Loading settings from environment variables
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_init.py:setup_run_log_directory():706] Logging user logs to /root/workspace/dit/wandb/run-20251225_115505-dr0vnuvh/logs/debug.log
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_init.py:setup_run_log_directory():707] Logging internal logs to /root/workspace/dit/wandb/run-20251225_115505-dr0vnuvh/logs/debug-internal.log
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_init.py:init():833] calling init triggers
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_init.py:init():838] wandb.init called with sweep_config: {}
+config: {'data_dir': '/mnt/pfs/datasets/dit/251225-charge-sim/lmdb/', 'output_dir': 'outputs/vae_charge_251225', 'image_height': 256, 'image_width': 320, 'latent_channels': 8, 'base_channels': 64, 'channel_mult': '1,2', 'epochs': 100, 'batch_size': 8, 'lr': 0.0001, 'weight_decay': 0.01, 'kl_weight': 1e-06, 'latent_noise_std': 0.1, 'log_every': 50, 'save_every': 20, 'val_every': 10, 'wandb_project': 'dit-vae', 'wandb_entity': 'cyxovo', 'no_wandb': False, 'num_workers': 4, 'mixed_precision': False, 'resume': None, '_wandb': {}}
+2025-12-25 11:55:05,876 INFO    MainThread:448634 [wandb_init.py:init():881] starting backend
+2025-12-25 11:55:06,176 INFO    MainThread:448634 [wandb_init.py:init():884] sending inform_init request
+2025-12-25 11:55:06,211 INFO    MainThread:448634 [wandb_init.py:init():892] backend started and connected
+2025-12-25 11:55:06,215 INFO    MainThread:448634 [wandb_init.py:init():962] updated telemetry
+2025-12-25 11:55:06,215 INFO    MainThread:448634 [wandb_init.py:init():986] communicating run to backend with 90.0 second timeout

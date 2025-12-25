@@ -1,0 +1,49 @@
+{
+  "os":  "Linux-5.15.0-124-generic-x86_64-with-glibc2.17",
+  "python":  "CPython 3.8.20",
+  "startedAt":  "2025-12-25T03:56:41.964941Z",
+  "args":  [
+    "--data-dir",
+    "/mnt/pfs/datasets/dit/251225-charge-sim/lmdb/",
+    "--output-dir",
+    "outputs/vae_charge_251225"
+  ],
+  "program":  "./train_vae.py",
+  "codePath":  "train_vae.py",
+  "codePathLocal":  "train_vae.py",
+  "email":  "cyx010402@gmail.com",
+  "root":  "/root/workspace/dit",
+  "host":  "aibox-r093433582ed-77d749cb9f-kv2q9",
+  "executable":  "/root/miniforge/envs/cal-ql/bin/python3.8",
+  "cpu_count":  90,
+  "cpu_count_logical":  180,
+  "gpu":  "NVIDIA H800",
+  "gpu_count":  2,
+  "disk":  {
+    "/":  {
+      "total":  "1056281419776",
+      "used":  "104510025728"
+    }
+  },
+  "memory":  {
+    "total":  "3105187962880"
+  },
+  "gpu_nvidia":  [
+    {
+      "name":  "NVIDIA H800",
+      "memoryTotal":  "85520809984",
+      "cudaCores":  16896,
+      "architecture":  "Hopper",
+      "uuid":  "GPU-dda0d511-0e17-5c0c-15e9-66766d0d8a35"
+    },
+    {
+      "name":  "NVIDIA H800",
+      "memoryTotal":  "85520809984",
+      "cudaCores":  16896,
+      "architecture":  "Hopper",
+      "uuid":  "GPU-9e986ab1-95b7-298d-ad47-848e93f6a5c6"
+    }
+  ],
+  "cudaVersion":  "12.9",
+  "writerId":  "wydiirfdg7lbum4ysc1dqncsnq5t3pub"
+}

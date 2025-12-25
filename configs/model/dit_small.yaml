@@ -1,0 +1,25 @@
+# Small DiT model configuration
+# Recommended for single-scene overfitting
+
+# DiT architecture
+hidden_size: 384
+depth: 12
+num_heads: 6
+mlp_ratio: 4.0
+patch_size: 2
+
+# Condition injection mode
+# Options: cross_attention (recommended), concat, add
+condition_type: cross_attention
+
+# Diffusion settings
+num_train_timesteps: 1000
+num_inference_steps: 50
+beta_schedule: "scaled_linear"
+beta_start: 0.00085
+beta_end: 0.012
+prediction_type: "epsilon"
+
+# EMA
+ema_decay: 0.9999
+ema_start_step: 1000
