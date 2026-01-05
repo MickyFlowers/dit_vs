@@ -2,22 +2,22 @@
 # Override: python train_dit.py training.epochs=1000 training.batch_size=16
 
 # Training hyperparameters
-epochs: 500
+epochs: 200
 batch_size: 8
-lr: 1e-4
-weight_decay: 0.01
+lr: 1e-4  # Stable LR for deeper networks
+weight_decay: 0.0  # Disable weight decay for overfitting
 grad_clip: 1.0
 
 # Learning rate scheduler
 scheduler:
-  type: "onecycle"  # onecycle, cosine
-  warmup_ratio: 0.1
-  min_lr: 1e-6
+  type: "cosine"  # cosine is better for long training
+  warmup_ratio: 0.02  # Shorter warmup
+  min_lr: 1e-5  # Higher min_lr to keep learning
 
 # Logging and checkpointing
-log_every: 50
-save_every: 50
-val_every: 20
+log_every: 100
+save_every: 25
+val_every: 25
 num_val_samples: 4
 
 # Resume from checkpoint (optional)

@@ -21,7 +21,7 @@ defaults:
 experiment:
   name: "dit_seg2img"
   seed: 42
-  output_dir: "outputs"
+  output_dir: "outputs/${now:%Y%m%d_%H%M%S}"  # Add timestamp to avoid overwriting
 
 # VAE settings (for stage 1 training and stage 2 loading)
 vae:
@@ -32,12 +32,12 @@ vae:
   # Architecture
   latent_channels: 8
   base_channels: 64
-  channel_mult: [1, 2]  # 4x compression
+  channel_mult: [1, 2, 4]  # 8x compression: 256->32x32 latent (saves VRAM for DiT)
   num_res_blocks: 2
   use_attention: true
   # Training params (stage 1 only)
   latent_noise_std: 0.1  # Noise added during training for robustness
-  kl_weight: 1e-6
+  kl_weight: 1e-4  # Higher KL weight for better latent space regularization
 
 # WandB logging
 wandb:
@@ -48,4 +48,4 @@ wandb:
 # Hardware
 hardware:
   num_workers: 4
-  mixed_precision: false
+  mixed_precision: true

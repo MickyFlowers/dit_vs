@@ -22,6 +22,9 @@ import torch
 from omegaconf import DictConfig
 from torch.utils.data import Dataset
 
+# Disable OpenCV threading to avoid issues with DataLoader multiprocessing
+cv2.setNumThreads(0)
+
 from .augmentation import ImageAugmentation, MaskAugmentation
 from .lmdb_storage import LMDBStorage
 
@@ -80,11 +83,15 @@ class Seg2ImgDataset(Dataset):
         lmdb_path = Path(self.config.dataset.lmdb_dir)
 
         if lmdb_path.exists():
-            # Load from LMDB
-            self.storage = LMDBStorage(str(lmdb_path), readonly=True)
-            self.storage.open()
+            # Load from LMDB - delay opening until first access for multiprocessing safety
+            self.lmdb_path = str(lmdb_path)
+            self.storage = None  # Will be opened lazily in each worker
             self.use_lmdb = True
-            self.total_samples = len(self.storage)
+            # Get length by temporarily opening
+            temp_storage = LMDBStorage(self.lmdb_path, readonly=True)
+            temp_storage.open()
+            self.total_samples = len(temp_storage)
+            temp_storage.close()
         else:
             # Load from directories
             self.use_lmdb = False
@@ -162,6 +169,10 @@ class Seg2ImgDataset(Dataset):
 
         # Load data
         if self.use_lmdb:
+            # Lazy open LMDB for multiprocessing safety (each worker opens its own)
+            if self.storage is None:
+                self.storage = LMDBStorage(self.lmdb_path, readonly=True)
+                self.storage.open()
             data = self.storage.get_sample(real_idx)
             image = data["image"]  # (H, W, 3), BGR, uint8
             mask = data["mask"]    # (H, W), bool
@@ -186,18 +197,29 @@ class Seg2ImgDataset(Dataset):
         ) > 0  # Convert back to bool
 
         # Apply augmentations
+        # Note: Only mask is augmented to simulate segmentation errors.
+        # Image (target) stays original so VAE and DiT learn the same distribution.
+        # Condition = original_image * augmented_mask
         if self.transform:
             if self.mask_aug is not None:
                 mask = self.mask_aug(mask)
-            if self.img_aug is not None:
-                image = self.img_aug(image)
+            # Image augmentation is applied only to the condition, not the target
+            # This is handled below when generating condition
 
         # Convert BGR to RGB
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
         # Generate condition: image * mask (visible parts only)
+        # Apply image augmentation only to condition if enabled
+        if self.transform and self.img_aug is not None:
+            # Augment the visible part of condition (simulates lighting variations in input)
+            condition_img = self.img_aug(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+            condition_img = cv2.cvtColor(condition_img, cv2.COLOR_BGR2RGB)
+        else:
+            condition_img = image
+
         mask_3ch = np.stack([mask] * 3, axis=-1)  # (H, W, 3)
-        condition = image * mask_3ch  # Black where mask is False
+        condition = condition_img * mask_3ch  # Black where mask is False
 
         # Convert to tensor and normalize to [-1, 1]
         image = torch.from_numpy(image).float().permute(2, 0, 1)

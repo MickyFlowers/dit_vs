@@ -1,0 +1,94 @@
+# Flow Matching configuration
+# Usage:
+#   python train_flow.py data.data_dir=data/lmdb vae.checkpoint=outputs/vae/checkpoints/vae_model.pt
+#
+# With DINOv2 conditioning:
+#   python train_flow.py ... flow.use_dino_condition=true
+
+defaults:
+  - data: default
+  - training: default
+  - _self_
+
+# Experiment settings
+experiment:
+  name: "flow_seg2img"
+  seed: 42
+
+# Flow Matching model settings
+flow:
+  # UNet architecture
+  # Note: channel_mult determines downsample levels
+  # VAE produces 32x32 latent (8x compression from 256x256)
+  # Use [1, 2, 4] for 3 levels: 32->16->8->4 (safe for 32x32 input)
+  base_channels: 256
+  channel_mult: [1, 2, 4]  # 3 levels for 32x32 latent
+  num_res_blocks: 3
+  attention_levels: [1, 2]  # Attention on levels 1 and 2
+  dropout: 0.0
+
+  # Latent scaling
+  # Scale factor to normalize VAE latent to std ~1 for better training
+  # Run tools/check_vae_latent.py to find the optimal value
+  # Set to 1.0 to disable scaling
+  latent_scale: 1.0
+
+  # Sampling
+  num_inference_steps: 50  # Fewer steps than diffusion!
+
+  # EMA
+  ema_decay: 0.9999
+  ema_start_step: 100
+
+  # ============================================
+  # DINOv2 Conditioning (for better semantic understanding)
+  # ============================================
+  # Enable DINOv2 cross-attention conditioning
+  # This provides rich semantic features from condition images
+  # that VAE cannot capture (since condition doesn't go through VAE training)
+  use_dino_condition: false
+
+  # DINOv2 model settings
+  dino:
+    # Model variants: dinov2_vits14, dinov2_vitb14, dinov2_vitl14, dinov2_vitg14
+    # vits14: 384 dim, 22M params (fastest, good for small datasets)
+    # vitb14: 768 dim, 86M params (balanced, recommended)
+    # vitl14: 1024 dim, 300M params (larger, better features)
+    # vitg14: 1536 dim, 1.1B params (largest, best but slowest)
+    model_name: "dinov2_vitb14"
+
+    # Context dimension for cross-attention projection
+    # Should match the DINOv2 model's embed_dim for best results
+    # vits14: 384, vitb14: 768, vitl14: 1024, vitg14: 1536
+    context_dim: 768
+
+    # Whether to freeze DINOv2 backbone
+    # true: Only train cross-attention layers (faster, less memory)
+    # false: Fine-tune DINOv2 (better but requires more compute)
+    freeze_backbone: true
+
+  # Which UNet levels to apply cross-attention
+  # Default: same as attention_levels
+  # Typically apply at deeper levels where semantic understanding matters
+  cross_attn_levels: [1, 2]
+
+# VAE settings
+vae:
+  type: "lightweight"
+  checkpoint: null  # Required: path to trained VAE
+  latent_channels: 8
+  base_channels: 64
+  channel_mult: [1, 2, 4]
+  num_res_blocks: 2
+  use_attention: true
+
+# WandB logging
+wandb:
+  enabled: true
+  project: "flow-seg2img"
+  entity: "cyxovo"
+
+# Hardware
+hardware:
+  num_workers: 4
+  mixed_precision: true

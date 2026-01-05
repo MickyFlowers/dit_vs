@@ -6,23 +6,48 @@ data_dir: ???  # Must be specified via command line
 
 # Image size
 image_height: 256
-image_width: 320
+image_width: 256
 
 # Dataset split
 train_ratio: 0.9
 val_ratio: 0.1
 
-# Mask augmentation (for robustness to mask edge variations)
-# Only applies small edge perturbation
+# Mask augmentation - VERY LIGHT for faster overfitting
+# Lower probability and weaker effects to help model learn faster
 mask_augmentation:
   enabled: true
-  edge_perturbation:
-    noise_std: 1.0   # Pixel displacement std
-    edge_width: 3    # Affected edge width in pixels
 
-# Image augmentation (light, for overfit scenario)
+  # Edge perturbation (pixel displacement at edges)
+  edge_perturbation:
+    prob: 0.15           # Lower prob for faster learning
+    noise_std: 0.5       # Weaker noise
+    edge_width: 2        # Smaller edge width
+
+  # Morphology (random dilation/erosion)
+  morphology:
+    prob: 0.15           # Lower prob
+    kernel_range: [1, 2] # Smaller kernels
+
+  # Blur + threshold (natural edge shrink/expand)
+  blur_threshold:
+    prob: 0.1            # Lower prob
+    kernel_range: [3, 3] # Fixed small kernel
+    threshold_range: [0.45, 0.55]  # Closer to 0.5 = less change
+
+  # Contour jitter (smooth edge oscillation)
+  contour_jitter:
+    prob: 0.1            # Lower prob
+    noise_std: 1.0       # Weaker noise
+
+  # Elastic deformation (smooth edge warping)
+  elastic_deform:
+    prob: 0.1            # Lower prob
+    alpha: 5.0           # Weaker deformation
+    sigma: 3.0           # Smoothness of deformation
+
+# Image augmentation - DISABLED to help model overfit faster
 image_augmentation:
-  enabled: true
+  enabled: true  # Disable color jitter for faster overfitting
   color_jitter:
     enabled: true
     brightness: 0.05

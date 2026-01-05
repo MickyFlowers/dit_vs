@@ -1,5 +1,6 @@
 from .vae import LightweightVAE, VAEWrapper
 from .dit import DiT, DiTBlock, DiTCrossAttnBlock, CrossAttention
+from .flow_matching import FlowMatchingUNet, FlowMatchingScheduler
 from .ema import EMAModel
 
 __all__ = [
@@ -9,5 +10,7 @@ __all__ = [
     "DiTBlock",
     "DiTCrossAttnBlock",
     "CrossAttention",
+    "FlowMatchingUNet",
+    "FlowMatchingScheduler",
     "EMAModel",
 ]

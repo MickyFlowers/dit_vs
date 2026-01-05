@@ -459,7 +459,8 @@ class LightweightVAE(nn.Module):
         h = self.encoder_conv_out(h)
 
         mean, logvar = h.chunk(2, dim=1)
-        logvar = logvar.clamp(-30, 20)
+        # Tighter clamp to prevent KL explosion
+        logvar = logvar.clamp(-10, 5)
 
         if sample and self.training:
             std = torch.exp(0.5 * logvar)
@@ -518,7 +519,8 @@ class LightweightVAE(nn.Module):
         h = self.encoder_conv_out(h)
 
         mean, logvar = h.chunk(2, dim=1)
-        logvar = logvar.clamp(-30, 20)
+        # Tighter clamp to prevent KL explosion
+        logvar = logvar.clamp(-10, 5)
 
         # Reparameterization
         if self.training:
@@ -567,10 +569,22 @@ class LightweightVAE(nn.Module):
         # 重建损失: L1 + L2
         recon_loss = F.mse_loss(recon, x) + F.l1_loss(recon, x)
 
-        # KL散度 (过拟合场景权重很小)
-        kl_loss = -0.5 * torch.mean(1 + logvar - mean.pow(2) - logvar.exp())
+        # KL散度 with numerical stability
+        # Clamp logvar again to be safe (in case passed from outside)
+        logvar_clamped = logvar.clamp(-10, 5)
+        # Clamp mean to prevent extreme values
+        mean_clamped = mean.clamp(-10, 10)
+
+        kl_per_element = -0.5 * (1 + logvar_clamped - mean_clamped.pow(2) - logvar_clamped.exp())
+        # Clamp individual KL values to prevent explosion
+        kl_per_element = kl_per_element.clamp(0, 50)
+        kl_loss = kl_per_element.mean()
 
         total_loss = recon_loss + kl_weight * kl_loss
+
+        # Safety check for NaN
+        if torch.isnan(total_loss):
+            total_loss = recon_loss  # Fall back to recon loss only
 
         metrics = {
             'loss': total_loss.item(),

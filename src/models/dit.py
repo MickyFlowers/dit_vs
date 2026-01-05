@@ -469,9 +469,8 @@ class DiT(nn.Module):
                 embed_dim=hidden_size,
             )
 
-        # Positional embedding (will be initialized in forward based on input size)
-        self.pos_embed = None
-        self._cached_pos_embed_size = None
+        # Positional embedding cache (separate for x and condition)
+        self._pos_embed_cache = {}  # {(h, w): pos_embed}
 
         # Transformer blocks
         if condition_type == "cross_attention":
@@ -540,15 +539,14 @@ class DiT(nn.Module):
         """Get or create positional embeddings for given size."""
         size = (h, w)
 
-        if self.pos_embed is None or self._cached_pos_embed_size != size:
+        if size not in self._pos_embed_cache:
             # Create 2D sinusoidal positional embeddings
             pos_embed = self._create_2d_sincos_pos_embed(
                 self.hidden_size, h, w, device
             )
-            self.pos_embed = pos_embed
-            self._cached_pos_embed_size = size
+            self._pos_embed_cache[size] = pos_embed
 
-        return self.pos_embed
+        return self._pos_embed_cache[size]
 
     def _create_2d_sincos_pos_embed(
         self,
@@ -561,19 +559,20 @@ class DiT(nn.Module):
         grid_h = torch.arange(h, device=device, dtype=torch.float32)
         grid_w = torch.arange(w, device=device, dtype=torch.float32)
         grid = torch.meshgrid(grid_h, grid_w, indexing='ij')
-        grid = torch.stack(grid, dim=0).reshape(2, -1)
+        grid = torch.stack(grid, dim=0).reshape(2, -1)  # (2, h*w)
 
         embed_dim_half = embed_dim // 2
         omega = torch.arange(embed_dim_half // 2, device=device, dtype=torch.float32)
         omega = 1.0 / (10000 ** (omega / (embed_dim_half // 2)))
 
-        out_h = grid[0:1] * omega.unsqueeze(0)
-        out_w = grid[1:2] * omega.unsqueeze(0)
+        # Use outer product: (h*w,) x (embed_dim_half//2,) -> (h*w, embed_dim_half//2)
+        out_h = grid[0].unsqueeze(1) * omega.unsqueeze(0)  # (h*w, embed_dim_half//2)
+        out_w = grid[1].unsqueeze(1) * omega.unsqueeze(0)  # (h*w, embed_dim_half//2)
 
         pos_embed = torch.cat([
             torch.sin(out_h), torch.cos(out_h),
             torch.sin(out_w), torch.cos(out_w),
-        ], dim=0).permute(1, 0)
+        ], dim=1)  # (h*w, embed_dim)
 
         return pos_embed.unsqueeze(0)  # (1, N, D)
 
@@ -630,8 +629,11 @@ class DiT(nn.Module):
         elif self.condition_type == "cross_attention":
             # Embed condition for cross-attention
             context = self.cond_embedder(condition)  # (B, N, D)
-            pos_embed = self._get_pos_embed(h, w, context.device)
-            context = context + pos_embed
+            # Use condition's spatial size for its position embedding
+            cond_h = condition.shape[2] // self.patch_size
+            cond_w = condition.shape[3] // self.patch_size
+            cond_pos_embed = self._get_pos_embed(cond_h, cond_w, context.device)
+            context = context + cond_pos_embed
 
         # Patch embedding
         x = self.x_embedder(x)  # (B, N, D)

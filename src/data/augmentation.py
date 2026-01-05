@@ -13,13 +13,20 @@ import numpy as np
 import torch
 from omegaconf import DictConfig
 
+# Disable OpenCV threading to avoid issues with DataLoader multiprocessing
+cv2.setNumThreads(0)
+
 
 class MaskAugmentation:
     """
     Augmentation for binary masks to improve robustness.
 
-    只对mask边缘做小幅度扰动，让模型对边缘的微小变化具有鲁棒性。
-    不做大幅度的随机变化（如随机孔洞、大范围形态学操作）。
+    模拟图像分割可能存在的边缘偏差，包括：
+    - 边缘像素位移
+    - 随机膨胀/腐蚀
+    - 边缘模糊+阈值化
+    - 轮廓点抖动
+    - 非均匀形态学操作
 
     输入: (H, W) bool mask, True=可见区域
     输出: (H, W) bool mask, 经过增强
@@ -32,15 +39,37 @@ class MaskAugmentation:
         """
         self.enabled = config.get("enabled", True)
 
-        # Edge perturbation config (小幅度边缘扰动)
+        # Edge perturbation config (边缘像素位移)
         self.edge_cfg = config.get("edge_perturbation", {})
-        # 默认值：非常小的扰动
-        self.noise_std = self.edge_cfg.get("noise_std", 1.0)  # 像素位移标准差
-        self.edge_width = self.edge_cfg.get("edge_width", 3)  # 受影响的边缘宽度
+        self.edge_noise_std = self.edge_cfg.get("noise_std", 1.0)
+        self.edge_width = self.edge_cfg.get("edge_width", 3)
+        self.edge_prob = self.edge_cfg.get("prob", 0.5)
+
+        # Morphology config (形态学操作：膨胀/腐蚀)
+        self.morph_cfg = config.get("morphology", {})
+        self.morph_prob = self.morph_cfg.get("prob", 0.5)
+        self.morph_kernel_range = self.morph_cfg.get("kernel_range", [1, 5])
+
+        # Blur threshold config (边缘模糊+阈值)
+        self.blur_cfg = config.get("blur_threshold", {})
+        self.blur_prob = self.blur_cfg.get("prob", 0.3)
+        self.blur_kernel_range = self.blur_cfg.get("kernel_range", [3, 9])
+        self.threshold_range = self.blur_cfg.get("threshold_range", [0.3, 0.7])
+
+        # Contour jitter config (轮廓点抖动)
+        self.contour_cfg = config.get("contour_jitter", {})
+        self.contour_prob = self.contour_cfg.get("prob", 0.3)
+        self.contour_noise_std = self.contour_cfg.get("noise_std", 2.0)
+
+        # Elastic deformation config (弹性变形)
+        self.elastic_cfg = config.get("elastic_deform", {})
+        self.elastic_prob = self.elastic_cfg.get("prob", 0.3)
+        self.elastic_alpha = self.elastic_cfg.get("alpha", 10.0)
+        self.elastic_sigma = self.elastic_cfg.get("sigma", 3.0)
 
     def __call__(self, mask: np.ndarray) -> np.ndarray:
         """
-        Apply small edge perturbation to binary mask.
+        Apply random edge augmentation to binary mask.
 
         Args:
             mask: Binary mask (H, W), bool or uint8
@@ -54,19 +83,37 @@ class MaskAugmentation:
         # Convert to uint8 for cv2 operations
         mask_uint8 = (mask > 0).astype(np.uint8) * 255
 
-        # Always apply small edge perturbation (no probability)
-        mask_uint8 = self._apply_edge_perturbation(mask_uint8)
+        # 随机选择并应用增强方法
+        augmentations = []
+
+        if random.random() < self.edge_prob:
+            augmentations.append(('edge_perturbation', self._apply_edge_perturbation))
+
+        if random.random() < self.morph_prob:
+            augmentations.append(('morphology', self._apply_morphology))
+
+        if random.random() < self.blur_prob:
+            augmentations.append(('blur_threshold', self._apply_blur_threshold))
+
+        if random.random() < self.contour_prob:
+            augmentations.append(('contour_jitter', self._apply_contour_jitter))
+
+        if random.random() < self.elastic_prob:
+            augmentations.append(('elastic_deform', self._apply_elastic_deform))
+
+        # 随机打乱顺序并应用
+        random.shuffle(augmentations)
+        for name, aug_fn in augmentations:
+            mask_uint8 = aug_fn(mask_uint8)
 
         # Convert back to bool
         return mask_uint8 > 127
 
     def _apply_edge_perturbation(self, mask: np.ndarray) -> np.ndarray:
         """
-        对mask边缘添加小幅度扰动。
-
+        对mask边缘添加像素位移扰动。
         只影响边缘附近的像素，内部区域保持不变。
         """
-        # Find edges of the binary mask
         edges = cv2.Canny(mask, 50, 150)
         edge_coords = np.where(edges > 0)
 
@@ -86,19 +133,156 @@ class MaskAugmentation:
         edge_mask = edge_region > 0
 
         # Generate small random displacement only for edge region
-        noise_x = np.random.normal(0, self.noise_std, (h, w)).astype(np.float32)
-        noise_y = np.random.normal(0, self.noise_std, (h, w)).astype(np.float32)
+        noise_x = np.random.normal(0, self.edge_noise_std, (h, w)).astype(np.float32)
+        noise_y = np.random.normal(0, self.edge_noise_std, (h, w)).astype(np.float32)
 
         dx[edge_mask] = noise_x[edge_mask]
         dy[edge_mask] = noise_y[edge_mask]
 
-        # Smooth the displacement field for natural-looking perturbation
+        # Smooth the displacement field
         dx = cv2.GaussianBlur(dx, (5, 5), 1)
         dy = cv2.GaussianBlur(dy, (5, 5), 1)
 
         # Apply displacement
         map_x = np.arange(w, dtype=np.float32)[None, :].repeat(h, axis=0) + dx
         map_y = np.arange(h, dtype=np.float32)[:, None].repeat(w, axis=1) + dy
+
+        result = cv2.remap(mask, map_x, map_y, cv2.INTER_NEAREST)
+        return result
+
+    def _apply_morphology(self, mask: np.ndarray) -> np.ndarray:
+        """
+        随机应用膨胀或腐蚀操作。
+        可以使用不同形状的结构元素。
+        """
+        # 随机选择kernel大小
+        k_min, k_max = self.morph_kernel_range
+        kernel_size = random.randint(k_min, k_max)
+        if kernel_size % 2 == 0:
+            kernel_size += 1  # 确保是奇数
+
+        # 随机选择结构元素形状
+        shape = random.choice([cv2.MORPH_ELLIPSE, cv2.MORPH_RECT, cv2.MORPH_CROSS])
+        kernel = cv2.getStructuringElement(shape, (kernel_size, kernel_size))
+
+        # 随机选择膨胀或腐蚀
+        if random.random() < 0.5:
+            result = cv2.dilate(mask, kernel, iterations=1)
+        else:
+            result = cv2.erode(mask, kernel, iterations=1)
+
+        return result
+
+    def _apply_blur_threshold(self, mask: np.ndarray) -> np.ndarray:
+        """
+        对mask边缘进行模糊后重新阈值化。
+        产生自然的边缘收缩/扩张效果。
+        """
+        # 找到边缘区域
+        edges = cv2.Canny(mask, 50, 150)
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+        edge_region = cv2.dilate(edges, kernel, iterations=1)
+
+        # 随机模糊kernel大小
+        k_min, k_max = self.blur_kernel_range
+        blur_size = random.randint(k_min, k_max)
+        if blur_size % 2 == 0:
+            blur_size += 1
+
+        # 对整个mask进行模糊
+        blurred = cv2.GaussianBlur(mask.astype(np.float32), (blur_size, blur_size), 0)
+
+        # 随机阈值
+        t_min, t_max = self.threshold_range
+        threshold = random.uniform(t_min, t_max) * 255
+
+        # 重新阈值化
+        new_mask = (blurred > threshold).astype(np.uint8) * 255
+
+        # 只在边缘区域应用变化，内部保持不变
+        result = mask.copy()
+        result[edge_region > 0] = new_mask[edge_region > 0]
+
+        return result
+
+    def _apply_contour_jitter(self, mask: np.ndarray) -> np.ndarray:
+        """
+        对轮廓点进行随机抖动。
+        沿法向量方向偏移轮廓点，产生自然的边缘波动。
+        """
+        # 找到轮廓
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+
+        if not contours:
+            return mask
+
+        result = np.zeros_like(mask)
+
+        for contour in contours:
+            if len(contour) < 10:
+                cv2.drawContours(result, [contour], -1, 255, -1)
+                continue
+
+            # 对轮廓点添加噪声
+            contour = contour.astype(np.float32)
+            noise = np.random.normal(0, self.contour_noise_std, contour.shape).astype(np.float32)
+
+            # 平滑噪声使其更连续
+            noise_smooth = np.zeros_like(noise)
+            window = 5
+            for i in range(len(noise)):
+                start = max(0, i - window)
+                end = min(len(noise), i + window + 1)
+                noise_smooth[i] = noise[start:end].mean(axis=0)
+
+            new_contour = contour + noise_smooth
+            new_contour = new_contour.astype(np.int32)
+
+            # 确保点在图像范围内
+            h, w = mask.shape[:2]
+            new_contour[:, :, 0] = np.clip(new_contour[:, :, 0], 0, w - 1)
+            new_contour[:, :, 1] = np.clip(new_contour[:, :, 1], 0, h - 1)
+
+            cv2.drawContours(result, [new_contour], -1, 255, -1)
+
+        return result
+
+    def _apply_elastic_deform(self, mask: np.ndarray) -> np.ndarray:
+        """
+        对边缘区域应用弹性变形。
+        使用随机位移场产生平滑的边缘变化。
+        """
+        h, w = mask.shape[:2]
+
+        # 找到边缘区域
+        edges = cv2.Canny(mask, 50, 150)
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21))
+        edge_region = cv2.dilate(edges, kernel, iterations=1)
+        edge_mask = edge_region > 0
+
+        # 生成随机位移场
+        dx = np.random.randn(h, w).astype(np.float32)
+        dy = np.random.randn(h, w).astype(np.float32)
+
+        # 高斯平滑位移场
+        sigma = self.elastic_sigma
+        dx = cv2.GaussianBlur(dx, (0, 0), sigma) * self.elastic_alpha
+        dy = cv2.GaussianBlur(dy, (0, 0), sigma) * self.elastic_alpha
+
+        # 只在边缘区域应用位移
+        dx_masked = np.zeros_like(dx)
+        dy_masked = np.zeros_like(dy)
+        dx_masked[edge_mask] = dx[edge_mask]
+        dy_masked[edge_mask] = dy[edge_mask]
+
+        # 平滑过渡
+        dx_masked = cv2.GaussianBlur(dx_masked, (11, 11), 3)
+        dy_masked = cv2.GaussianBlur(dy_masked, (11, 11), 3)
+
+        # 创建映射
+        x, y = np.meshgrid(np.arange(w), np.arange(h))
+        map_x = (x + dx_masked).astype(np.float32)
+        map_y = (y + dy_masked).astype(np.float32)
 
         result = cv2.remap(mask, map_x, map_y, cv2.INTER_NEAREST)
         return result
